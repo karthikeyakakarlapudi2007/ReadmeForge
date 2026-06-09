@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { SECTIONS, DEFAULT_BADGES } from '../utils/constants';
 import { loadData, saveData, clearData } from './useLocalStorage';
 
@@ -21,11 +21,29 @@ function buildDefaultSectionState() {
 
 export function useReadmeState() {
   const saved = loadData();
+   const historyRef = useRef([]); 
 
   const [formData, setFormData] = useState(() => {
     if (saved?.fields) return { ...initialFormData, ...saved.fields };
     return initialFormData;
   });
+  const saveHistory = () => {
+  historyRef.current.push(
+    JSON.parse(JSON.stringify(formData))
+  );
+
+  if (historyRef.current.length > 20) {
+    historyRef.current.shift();
+  }
+};
+
+const handleUndo = () => {
+  if (historyRef.current.length === 0) return;
+
+  const previousState = historyRef.current.pop();
+
+  setFormData(previousState);
+};
 
   const [sectionState, setSectionState] = useState(() => {
     const defaults = buildDefaultSectionState();
@@ -109,6 +127,8 @@ export function useReadmeState() {
   }, [formData, sectionState, selectedTechs, sectionOrder, scheduleSave]);
 
   const applyTemplate = useCallback((template) => {
+    saveHistory();
+
     setFormData(prev => {
       const next = {
         ...prev,
@@ -131,6 +151,8 @@ export function useReadmeState() {
   }, [sectionState, selectedBadges, sectionOrder, scheduleSave]);
 
   const resetAll = useCallback(() => {
+    saveHistory();
+
     setFormData(initialFormData);
     setSectionState(buildDefaultSectionState());
     setSectionOrder(SECTIONS.map(sec => sec.id));
@@ -159,6 +181,21 @@ export function useReadmeState() {
     setScreenshots(prev => prev.filter((_, i) => i !== idx));
   }, []);
 
+  useEffect(() => {
+  const handleKeyDown = (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      handleUndo();
+    }
+  };
+
+  window.addEventListener("keydown", handleKeyDown);
+
+  return () => {
+    window.removeEventListener("keydown", handleKeyDown);
+  };
+}, []);
+
   return {
     formData, updateField,
     sectionState, toggleSection,
@@ -167,6 +204,7 @@ export function useReadmeState() {
     selectedBadges, toggleBadge,
     screenshots, addScreenshots, removeScreenshot,
     applyTemplate, resetAll, clearSaved,
+    handleUndo,
     autoSaved,
   };
 }
